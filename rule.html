@@ -2141,6 +2141,66 @@ window.API = (location.protocol === 'file:') ? 'http://127.0.0.1:5173' : '';
     return dims;
   }
 
+  function fetchPeersFor(txt) {
+      var srcUrl = window.__SOURCE_QUESTION || window.__ACTIVE_SOURCE;
+      if (srcUrl) {
+        return fetch(window.API + '/api/answers?url=' + encodeURIComponent(srcUrl) + '&limit=20')
+          .then(function (r) { return r.json(); })
+          .then(function (o) {
+            if (!o || !o.live || !o.items || !o.items.length) { window.__PEERS = 0; return null; }
+            var items = o.items.filter(function (it) { return it.url && it.summary; })
+              .map(function (it) {
+                return { title: (it.summary || '').slice(0, 28), text: it.summary || '',
+                         url: it.url, badge: '同题回答', votes: null };
+              });
+            if (!items.length) { window.__PEERS = 0; return null; }
+            var scored = items.slice(0, 4).map(function (it) {
+              return scoreDims((it.title || '') + ' ' + (it.text || '')).map(function (x) { return x.score; });
+            });
+            var avg = [0, 1, 2, 3, 4].map(function (i) {
+              var sum = 0;
+              scored.forEach(function (arr) { sum += arr[i]; });
+              return Math.round((sum / scored.length) * 10) / 10;
+            });
+            window.__PEERS = scored.length;
+            return { avg: avg, items: items };
+          })
+          .catch(function () { window.__PEERS = 0; return null; });
+      }
+
+      var q = buildQuery(txt);
+      return fetch(window.API + '/api/search?q=' + encodeURIComponent(q))
+        .then(function (r) { return r.json(); })
+        .then(function (o) {
+          if (!o || !o.live || !o.items || !o.items.length) return null;
+          var ranked = o.items
+            .filter(function (it) { return !isSelf(it, txt); })
+            .map(function (it) { return { it: it, rel: relation(it, txt) }; })
+            .filter(function (x) { return x.rel >= 4; })
+            .sort(function (a, b) { return (b.rel - a.rel) || ((b.it.votes || 0) - (a.it.votes || 0)); })
+            .slice(0, 5);
+          var strong = ranked.filter(function (x) { return x.rel >= 8; });
+          var use = strong.length ? strong.map(function (x) { return x.it; })
+                  : (ranked.length ? [] : []);
+          if (!use.length) { window.__PEERS = 0; return null; }
+
+          var scored = use.slice(0, 4).map(function (it) {
+            var d = scoreDims((it.title || '') + ' ' + (it.text || ''));
+            return d.map(function (x) { return x.score; });
+          });
+          var avg = [0, 1, 2, 3, 4].map(function (i) {
+            var sum = 0;
+            scored.forEach(function (arr) { sum += arr[i]; });
+            return Math.round((sum / scored.length) * 10) / 10;
+          });
+          window.__PEERS = scored.length;
+          return { avg: avg, items: use };
+        })
+        .catch(function () { window.__PEERS = 0; return null; });
+    }
+
+  window.__fetchPeersFor = fetchPeersFor;
+
   window.__analyze = function (text, hand) {
     var t = text || '';
     var dims = scoreDims(t, hand || null);
@@ -2264,68 +2324,10 @@ window.API = (location.protocol === 'file:') ? 'http://127.0.0.1:5173' : '';
     }
 
     /* 检索同题摘要：既用于「同题均值」，也用于外部材料 */
-    function fetchPeers() {
-      var srcUrl = window.__SOURCE_QUESTION || window.__ACTIVE_SOURCE;
-      if (srcUrl) {
-        return fetch(window.API + '/api/answers?url=' + encodeURIComponent(srcUrl) + '&limit=20')
-          .then(function (r) { return r.json(); })
-          .then(function (o) {
-            if (!o || !o.live || !o.items || !o.items.length) { window.__PEERS = 0; return null; }
-            var items = o.items.filter(function (it) { return it.url && it.summary; })
-              .map(function (it) {
-                return { title: (it.summary || '').slice(0, 28), text: it.summary || '',
-                         url: it.url, badge: '同题回答', votes: null };
-              });
-            if (!items.length) { window.__PEERS = 0; return null; }
-            var scored = items.slice(0, 4).map(function (it) {
-              return scoreDims((it.title || '') + ' ' + (it.text || '')).map(function (x) { return x.score; });
-            });
-            var avg = [0, 1, 2, 3, 4].map(function (i) {
-              var sum = 0;
-              scored.forEach(function (arr) { sum += arr[i]; });
-              return Math.round((sum / scored.length) * 10) / 10;
-            });
-            window.__PEERS = scored.length;
-            return { avg: avg, items: items };
-          })
-          .catch(function () { window.__PEERS = 0; return null; });
-      }
 
-      var q = buildQuery(t);
-      return fetch(window.API + '/api/search?q=' + encodeURIComponent(q))
-        .then(function (r) { return r.json(); })
-        .then(function (o) {
-          if (!o || !o.live || !o.items || !o.items.length) return null;
-          var ranked = o.items
-            .filter(function (it) { return !isSelf(it, t); })
-            .map(function (it) { return { it: it, rel: relation(it, t) }; })
-            .filter(function (x) { return x.rel >= 4; })
-            .sort(function (a, b) { return (b.rel - a.rel) || ((b.it.votes || 0) - (a.it.votes || 0)); })
-            .slice(0, 5);
-          var strong = ranked.filter(function (x) { return x.rel >= 8; });
-          var use = strong.length ? strong.map(function (x) { return x.it; })
-                  : (ranked.length ? [] : []);
-          if (!use.length) { window.__PEERS = 0; return null; }
-
-          var scored = use.slice(0, 4).map(function (it) {
-            var d = scoreDims((it.title || '') + ' ' + (it.text || ''));
-            return d.map(function (x) { return x.score; });
-          });
-          var avg = [0, 1, 2, 3, 4].map(function (i) {
-            var sum = 0;
-            scored.forEach(function (arr) { sum += arr[i]; });
-            return Math.round((sum / scored.length) * 10) / 10;
-          });
-          window.__PEERS = scored.length;
-          return { avg: avg, items: use };
-        })
-        .catch(function () { window.__PEERS = 0; return null; });
-    }
 
     /* 规则模式：等检索回来，算出均值再进 S1 */
-    window.__fetchPeersFor = fetchPeers;
-
-    window.__prepare = fetchPeers().then(function (peer) {
+    window.__prepare = fetchPeersFor(t).then(function (peer) {
       if (peer && window.ACTIVE) {
         window.ACTIVE.avg = peer.avg;
         if (window.__applyAvg) window.__applyAvg(peer.avg);
