@@ -2203,6 +2203,7 @@ window.API = (location.protocol === 'file:') ? 'http://127.0.0.1:5173' : '';
 
   window.__analyze = function (text, hand) {
     var t = text || '';
+    window.__HAND_LOCK = !!hand;
     var dims = scoreDims(t, hand || null);
 
     var byName = {};
@@ -2359,7 +2360,16 @@ window.API = (location.protocol === 'file:') ? 'http://127.0.0.1:5173' : '';
           }, [])
         })
       }).then(function (r) { return r.json(); }).then(function (o) {
-        if (!o || !o.ok || !Array.isArray(o.dims)) return window.ACTIVE;
+        if (!o || !o.ok) return window.ACTIVE;
+
+        /* 示例样本：分数与 S3 用人工核定，模型只补两句话 */
+        if (window.__HAND_LOCK) {
+          if (o.head) window.ACTIVE.gistH = o.head;
+          if (o.detail) window.ACTIVE.gistD = o.detail;
+          return window.ACTIVE;
+        }
+
+        if (!Array.isArray(o.dims)) return window.ACTIVE;
 
         /* 整份诊断都由模型给：五维、检查项、两句、判断句、盲区、结构 */
         var md = o.dims.filter(function (d) { return d && Array.isArray(d.checks); }).slice(0, 5);
@@ -2416,7 +2426,7 @@ window.API = (location.protocol === 'file:') ? 'http://127.0.0.1:5173' : '';
 
   window.__clearAnalysis = function () {
     window.ACTIVE = null; window.ACTIVE_DIMS = null; window.ACTIVE_S3 = null;
-    window.__PEERS = 0; window.__prepare = null; window.__scanning = false; window.__ACTIVE_SOURCE = ''; window.__SOURCE_QUESTION = ''; window.__S3_RELATED = null;
+    window.__PEERS = 0; window.__prepare = null; window.__scanning = false; window.__ACTIVE_SOURCE = ''; window.__SOURCE_QUESTION = ''; window.__S3_RELATED = null; window.__HAND_LOCK = false;
   };
 })();
 </script>
