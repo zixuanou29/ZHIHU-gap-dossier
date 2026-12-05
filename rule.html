@@ -490,7 +490,7 @@ body.is-dragging{user-select:none;-webkit-user-select:none}
   </header>
 
   <main class="main">
-  <div class="view gate-view" id="gateView">
+  <div class="view gate-view" id="gateView" hidden>
 <div class="plate-stage gate-stage" style="width:min(680px,92vw);margin-top:0">
         <section class="plate" aria-label="登录">
           <div class="plate-content">
@@ -2440,20 +2440,31 @@ window.API = (location.protocol === 'file:') ? 'http://127.0.0.1:5173' : '';
   }
 
   /* 已登录就直接放行；否则看 OAuth 是否配置 */
+  function markLoggedIn() {
+    var lb = document.getElementById('zhLogin');
+    if (lb) { lb.textContent = '已登录'; lb.disabled = true; }
+  }
+
   fetch('/api/oauth/status').then(function (r) { return r.json(); }).then(function (o) {
     if (o && o.loggedIn) {
+      markLoggedIn();
       dismissGate();
-      var lb = document.getElementById('zhLogin');
-      if (lb) { lb.textContent = '已登录'; lb.disabled = true; }
       return;
     }
-    if (/login=ok/.test(location.search)) dismissGate();
+    if (/login=ok/.test(location.search)) { markLoggedIn(); dismissGate(); return; }
+    gateView.hidden = false;
+    if (!window.__gateShown) window.__gateShown = true;
     fetch('/api/health').then(function (r) { return r.json(); }).then(function (h) {
       if (!h.oauth) document.getElementById('gateGuest').hidden = false;
     }).catch(function () { document.getElementById('gateGuest').hidden = false; });
   }).catch(function () {
+    gateView.hidden = false;
     document.getElementById('gateGuest').hidden = false;
   });
+
+  setTimeout(function () {
+    if (gateView.hidden && document.getElementById('s0').hidden) gateView.hidden = false;
+  }, 1500);
   if (login) login.addEventListener('click', function () {
     gateView.hidden = false;
     var s0v = document.getElementById('s0');
