@@ -1863,11 +1863,39 @@ window.DIMS = [
   }
 
   /* 在线（代理已接通）时，用知乎搜索结果替换外部材料 */
+  function liveQuery() {
+    var t = window.__TEXT || '';
+    if (window.__ACTIVE_SOURCE) return '';
+    return (S3DATA && S3DATA.query) ? S3DATA.query : '';
+  }
+
+  /* 与正文的二字重合度：用来判断检索结果是否相关 */
+  function relScore(title) {
+    var pool = (window.__TEXT || '').slice(0, 1200);
+    var hit = 0, seen = {};
+    for (var i = 0; i + 1 < pool.length; i++) {
+      var bi = pool.substr(i, 2);
+      if (seen[bi] || !/[\u4e00-\u9fa5]/.test(bi)) continue;
+      seen[bi] = 1;
+      if (title.indexOf(bi) >= 0) hit++;
+    }
+    return hit;
+  }
+
   function loadLiveRelated() {
     if (!window.ZHIHU || !window.ZHIHU.mode.live) return;
     var q = S3DATA.query || '知乎';
     window.ZHIHU.search(q).then(function (res) {
       if (!res || !res.items || !res.items.length) return;
+
+      /* 相关性过滤：标题与正文无重合的结果不上屏，宁缺毋滥 */
+      var scored = res.items.map(function (it) {
+        return { it: it, rel: typeof relScore === 'function' ? relScore(it.title || '') : 9 };
+      }).sort(function (a, b) { return b.rel - a.rel; });
+      var keep = scored.filter(function (x) { return x.rel >= 3; });
+      if (!keep.length) keep = scored.slice(0, 2);
+      res.items = keep.map(function (x) { return x.it; });
+
       var GAPS = ['风险', '风险', '立场', '成本', '人群'];
       S3DATA.related = res.items.slice(0, 5).map(function (it, i) {
         return {
@@ -2346,72 +2374,27 @@ window.API = (location.protocol === 'file:') ? 'http://127.0.0.1:5173' : '';
       return window.ACTIVE;
     });
     if (window.APP_MODE === 'model') {
-      var peersP = window.__prepare;
-      window.__prepare = peersP.then(function () { return fetch('/api/llm-full', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json; charset=utf-8' },
-        body: JSON.stringify({
-          content: t.slice(0, 800),
-          rule_scores: dims.map(function (d) { return { name: d.name, score: d.score }; }),
-          gaps: dims.reduce(function (a, d) {
-            d.checks.forEach(function (c) { if (!c.hit && a.length < 5) a.push(c.t); });
-            return a;
-          }, [])
-        })
-      }).then(function (r) { return r.json(); }).then(function (o) {
-        if (!o || !o.ok) return window.ACTIVE;
-
-        /* 示例样本：分数与 S3 用人工核定，模型只补两句话 */
-        if (window.__HAND_LOCK) {
+      window.__prepare = window.__prepare.then(function () {
+        return fetch(window.API + '/api/llm', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: JSON.stringify({
+            content: t.slice(0, 500),
+            scores: dims.map(function (d) { return { name: d.name, score: d.score }; }),
+            gaps: mids()
+          })
+        }).then(function (r) { return r.json(); }).then(function (o) {
+          if (!o || !o.ok) return window.ACTIVE;
           if (o.head) window.ACTIVE.gistH = o.head;
           if (o.detail) window.ACTIVE.gistD = o.detail;
           return window.ACTIVE;
-        }
-
-        if (!Array.isArray(o.dims)) return window.ACTIVE;
-
-        /* 整份诊断都由模型给：五维、检查项、两句、判断句、盲区、结构 */
-        var md = o.dims.filter(function (d) { return d && Array.isArray(d.checks); }).slice(0, 5);
-        if (md.length === 5) {
-          md.forEach(function (d, i) {
-            d.en = ['CREDIBILITY','EVIDENCE','VERIFIABILITY','STANCE','COVERAGE'][i] || '';
-            d.avg = null;
-            d.w = [4, 3, 3];
-            d.checks = d.checks.slice(0, 3).map(function (c) {
-              return { t: String(c.t || '').slice(0, 20), hit: !!c.hit, ref: String(c.ref || '未提').slice(0, 30) };
-            });
-            while (d.checks.length < 3) d.checks.push({ t: '—', hit: false, ref: '未提' });
-            d.score = Math.max(0, Math.min(10, Math.round(Number(d.score) || 0)));
-            d.hits = d.checks.filter(function (c) { return c.hit; }).length;
-          });
-          window.ACTIVE.dims = md;
-          window.ACTIVE.scores = md.map(function (d) { return d.score; });
-          window.ACTIVE.axes = md.map(function (d) { return d.name; });
-          window.ACTIVE_DIMS = md;
-          if (window.ACTIVE.avg) md.forEach(function (d, i) { d.avg = window.ACTIVE.avg[i]; });
-        }
-        if (o.head) window.ACTIVE.gistH = o.head;
-        if (o.detail) window.ACTIVE.gistD = o.detail;
-
-        window.ACTIVE_S3 = {
-          updated: '12-04', query: '知乎',
-          verdict: o.verdict || window.ACTIVE_S3.verdict,
-          consensus: [], disputes: [],
-          blindspots: (o.blindspots || []).slice(0, 2).map(function (b) {
-            return { v: String(b.v || ''), now: String(b.now || ''), how: String(b.how || '') };
-          }),
-          related: window.ACTIVE_S3.related || [],
-          skeleton: (o.skeleton || []).slice(0, 6).map(function (k) {
-            return { t: String(k.t || ''), d: String(k.d || ''), miss: !!k.miss };
-          })
-        };
-        return window.ACTIVE;
-      }).catch(function () { return window.ACTIVE; });
+        }).catch(function () { return window.ACTIVE; });
       });
     }
 
     return window.ACTIVE;
   };
+
 
   function mids() {
     var out = [];
