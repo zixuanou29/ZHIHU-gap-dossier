@@ -226,40 +226,62 @@ const server = http.createServer(async (req, res) => {
   const p = u.pathname;
 
   /* 知乎 OAuth：未配置 AppID/Key 时返回 configured:false，前端提示后可用访客继续 */
+  /* 知乎 OAuth 2.0（授权码模式）
+     · 授权页：https://openapi.zhihu.com/authorize
+     · 换 token：https://openapi.zhihu.com/access_token
+     · 回调参数实测为 authorization_code，同时兼容 code
+     · app_key 只在服务端使用，不进前端、不进仓库 */
   if (p === '/api/oauth/start') {
     if (!APP_ID || !APP_KEY) return json(res, 200, { configured: false });
     const redirect = PUBLIC_BASE + '/api/oauth/callback';
-    const url = 'https://www.zhihu.com/oauth/authorize?client_id=' + encodeURIComponent(APP_ID) +
-                '&response_type=code&redirect_uri=' + encodeURIComponent(redirect) +
-                '&scope=read&state=' + Date.now();
-    return json(res, 200, { configured: true, url: url });
+    const url = 'https://openapi.zhihu.com/authorize' +
+                '?redirect_uri=' + encodeURIComponent(redirect) +
+                '&app_id=' + encodeURIComponent(APP_ID) +
+                '&response_type=code';
+    return json(res, 200, { configured: true, url: url, redirect: redirect });
   }
 
   if (p === '/api/oauth/callback') {
-    const code = u.searchParams.get('code');
-    if (!code) { res.writeHead(302, { Location: '/shell/index.html?login=denied' }); return res.end(); }
-    const post = new URLSearchParams({
-      client_id: APP_ID, client_secret: APP_KEY, grant_type: 'authorization_code',
-      code: code, redirect_uri: PUBLIC_BASE + '/api/oauth/callback'
+    const code = u.searchParams.get('authorization_code') || u.searchParams.get('code');
+    const back = '/shell/index.html';
+    if (!code) { res.writeHead(302, { Location: back + '?login=denied' }); return res.end(); }
+
+    const redirect = PUBLIC_BASE + '/api/oauth/callback';
+    const form = new URLSearchParams({
+      app_id: APP_ID,
+      app_key: APP_KEY,
+      grant_type: 'authorization_code',
+      redirect_uri: redirect,
+      code: code
     }).toString();
+
     const r = await new Promise((resolve) => {
       const https = require('https');
-      const req2 = https.request('https://www.zhihu.com/oauth/token', {
+      const req2 = https.request('https://openapi.zhihu.com/access_token', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': Buffer.byteLength(post) }
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Content-Length': Buffer.byteLength(form)
+        }
       }, (rr) => {
         let b = ''; rr.setEncoding('utf8');
         rr.on('data', (c) => (b += c));
-        rr.on('end', () => { try { resolve(JSON.parse(b)); } catch (e) { resolve({ error: 'parse' }); } });
+        rr.on('end', () => { try { resolve(JSON.parse(b)); } catch (e) { resolve({ error: 'parse', raw: b.slice(0, 200) }); } });
       });
-      req2.on('error', () => resolve({ error: 'net' }));
-      req2.write(post); req2.end();
+      req2.on('error', (e) => resolve({ error: 'net', message: e.message }));
+      req2.setTimeout(15000, () => { req2.destroy(); resolve({ error: 'timeout' }); });
+      req2.write(form); req2.end();
     });
+
     if (r && r.access_token) {
-      res.writeHead(302, { Location: '/shell/index.html?login=ok', 'Set-Cookie': 'zh_token=' + r.access_token + '; Path=/; HttpOnly; SameSite=Lax' });
+      res.writeHead(302, {
+        Location: back + '?login=ok',
+        'Set-Cookie': 'zh_token=' + r.access_token + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + (r.expires_in || 3600)
+      });
       return res.end();
     }
-    res.writeHead(302, { Location: '/shell/index.html?login=fail' });
+    console.error('[oauth] token exchange failed:', JSON.stringify(r).slice(0, 300));
+    res.writeHead(302, { Location: back + '?login=fail' });
     return res.end();
   }
 
