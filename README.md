@@ -58,8 +58,10 @@ node server.js
 ## 结构
 
 ```
-shell/
-  index.html        单页应用：五维与文案由模型生成，失败回落规则
+index.html          单页应用（默认入口）
+rule.html           规则版对照
+functions/api/[[path]].js   Cloudflare Pages 服务端函数
+server.js           本地开发用的零依赖代理
 server.js           零依赖代理：静态服务 / 知乎检索 / 模型转发 / OAuth 回调
 启动.cmd             一键启动
 samples/            示例与想法文案
