@@ -2044,6 +2044,8 @@ window.API = (location.protocol === 'file:') ? 'http://127.0.0.1:5173' : '';
         12: '「我们只要喝烧开的水」「过滤完的水可以直接饮用」',
         13: '「某些自来水含铅的国家…咱这边」'
       },
+      head: '这条回答用膜孔径与检测报告论证净水器的过滤能力，结论是「精度宣传被夸大，普通家庭不必装」。',
+      detail: '证据厚度 3 分：缺研究出处与滤芯参数。',
       note: '人工核定：规则漏判「不严谨/重新考虑」与纳米级量化',
       s3: {
         verdict: '本条在「证据厚度」上不足：纳米级判据清楚，但缺研究出处与对照；自我更正反而是全文最可信的一段。',
@@ -2097,6 +2099,8 @@ window.API = (location.protocol === 'file:') ? 'http://127.0.0.1:5173' : '';
         10: '「据我试验」「就我这个个体」',
         14: '「我认为喝茶最好了」'
       },
+      head: '这条回答用五年饮用与停用试验说明咖啡因的戒断反应，结论是「成瘾不严重，但确实会头疼」。',
+      detail: '可信度 4 分：缺剂量与公开来源。',
       note: '人工核定：规则认不出停用试验与「个体/试验」这类自称',
       s3: {
         verdict: '本条在「可信度」「可验证性」上不足：有停用试验，但没有剂量与出处；个人经验写得很完整。',
@@ -2595,8 +2599,9 @@ window.SAMPLE3 = {"id": "S-03", "name": "咖啡因", "text": "每天一大杯咖
     var now = v.replace(/\s/g, '');
     var isSample = sample && (now === sample || now.indexOf('吃过三次之后直接丢掉一整瓶') >= 0);
     if (isSample) {
-      window.__clearAnalysis();
       var src = window.__SOURCE_QUESTION || '';
+      window.__clearAnalysis();
+      window.__SOURCE_QUESTION = src;
       if (src && window.__fetchPeersFor) {
         window.__prepare = window.__fetchPeersFor(v).then(function (peer) {
           if (peer) {
@@ -2613,6 +2618,7 @@ window.SAMPLE3 = {"id": "S-03", "name": "咖啡因", "text": "每天一大杯咖
       if (/RO 膜的空隙只要小于这个数值/.test(v) || /净水器/.test(v)) hand = window.HAND['S-02'];
       if (/每天一大杯咖啡/.test(v)) hand = window.HAND['S-03'];
       window.__analyze(v, hand);
+      if (hand && hand.head) { window.ACTIVE.gistH = hand.head; window.ACTIVE.gistD = hand.detail || ''; }
       if (hand && hand.s3) {
         window.ACTIVE_S3 = Object.assign({
           updated: '12-04', query: '', related: []
