@@ -2439,9 +2439,21 @@ window.API = (location.protocol === 'file:') ? 'http://127.0.0.1:5173' : '';
     if (window.__wave) setTimeout(function () { window.__wave(st0, 'SEC 06 · STATUS: AUTH REQUIRED', 620, 6); }, 260);
   }
 
-  fetch('/api/health').then(function (r) { return r.json(); }).then(function (h) {
-    if (!h.oauth) document.getElementById('gateGuest').hidden = false;
-  }).catch(function () { document.getElementById('gateGuest').hidden = false; });
+  /* 已登录就直接放行；否则看 OAuth 是否配置 */
+  fetch('/api/oauth/status').then(function (r) { return r.json(); }).then(function (o) {
+    if (o && o.loggedIn) {
+      dismissGate();
+      var lb = document.getElementById('zhLogin');
+      if (lb) { lb.textContent = '已登录'; lb.disabled = true; }
+      return;
+    }
+    if (/login=ok/.test(location.search)) dismissGate();
+    fetch('/api/health').then(function (r) { return r.json(); }).then(function (h) {
+      if (!h.oauth) document.getElementById('gateGuest').hidden = false;
+    }).catch(function () { document.getElementById('gateGuest').hidden = false; });
+  }).catch(function () {
+    document.getElementById('gateGuest').hidden = false;
+  });
   if (login) login.addEventListener('click', function () {
     gateView.hidden = false;
     var s0v = document.getElementById('s0');

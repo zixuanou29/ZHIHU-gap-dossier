@@ -159,6 +159,12 @@ export async function onRequest(context) {
     });
   }
 
+  if (p === '/api/oauth/status') {
+    const cookie = request.headers.get('Cookie') || '';
+    const loggedIn = /(?:^|;\s*)zh_token=/.test(cookie);
+    return json({ loggedIn });
+  }
+
   if (p === '/api/oauth/start') {
     if (!env.ZHIHU_APP_ID || !env.ZHIHU_APP_KEY) return json({ configured: false });
     const redirect = (env.PUBLIC_BASE || origin) + '/api/oauth/callback';
