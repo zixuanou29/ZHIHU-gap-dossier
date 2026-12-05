@@ -1888,14 +1888,13 @@ window.DIMS = [
     S3DATA.disputes = S3DATA.disputes || [];
     S3DATA.blindspots = S3DATA.blindspots || [];
     S3DATA.skeleton = S3DATA.skeleton || [];
-    if (!window.ACTIVE_S3 && window.__S3_RELATED && window.__S3_RELATED.length) {
+    /* 外部材料：优先用这次检索到的同题回答 */
+    if (window.__S3_RELATED && window.__S3_RELATED.length) {
       var GAPS0 = ['风险', '风险', '立场', '成本', '人群'];
-      S3DATA = Object.assign({}, DEMO_S3, {
-        related: window.__S3_RELATED.slice(0, 5).map(function (it, i) {
-          return { gap: GAPS0[i] || '相关', title: it.title || '（无标题）',
-                   type: it.badge || '同题回答', url: it.url || '' };
-        }).filter(function (r) { return !!r.url; })
-      });
+      S3DATA.related = window.__S3_RELATED.slice(0, 5).map(function (it, i) {
+        return { gap: GAPS0[i] || '相关', title: it.title || '（无标题）',
+                 type: it.badge || '同题回答', url: it.url || '' };
+      }).filter(function (r) { return !!r.url; });
     }
     built = false;
     var s2 = document.getElementById('s2');
@@ -1905,7 +1904,7 @@ window.DIMS = [
       if (s2) s2.classList.remove('is-open', 'is-in', 'is-fading');
       try { if (!built) render(); } catch (err) { console.error('[s3] render failed', err); }
       s3.classList.add('is-open');
-      loadLiveRelated();
+      if (S3DATA.query) loadLiveRelated(); else if (!S3DATA.related.length) S3DATA.related = [];
       s3.scrollTop = 0;
 
       var blocks = s3.querySelectorAll('.s3-block');
